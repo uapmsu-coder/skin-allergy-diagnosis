@@ -8,40 +8,32 @@ import pandas as pd
 import plotly.express as px
 from datetime import datetime
 
-st.set_page_config(page_title="Skin Allergy Diagnosis", page_icon="🩺", layout="wide")
+st.set_page_config(page_title="Skin Allergy Diagnosis", page_icon=":hospital:", layout="wide")
 
-st.title("🩺 Диагностика кожных аллергий")
-st.markdown("""
-<div style='background-color: #f0f2f6; padding: 15px; border-radius: 10px; margin-bottom: 20px;'>
-    <p style='font-size: 16px; margin: 0;'>
-        📸 Загрузите фотографию — <b>нейросеть</b> определит тип заболевания.
-    </p>
-</div>
-""", unsafe_allow_html=True)
+st.title("Diagnostika kozhnykh allergiy")
+st.markdown("Zagruzite foto - neyroset opredelit tip zabolevaniya.")
 
 with st.sidebar:
-    st.header("📊 О проекте")
-    st.markdown("""
-    **Задача:** Классификация 9 типов кожных аллергий
-    **Модель:** EfficientNet-B3 (Transfer Learning)
-    **Точность:** 78.2%
-    **Датасет:** 10,084 изображений
-    """)
+    st.header("O proekte")
+    st.write("**Zadacha:** Klassifikatsiya 9 tipov kozhnykh allergiy")
+    st.write("**Model:** EfficientNet-B3 (Transfer Learning)")
+    st.write("**Tochnost:** 78.2%")
+    st.write("**Dataset:** 10,084 izobrazheniy")
     st.divider()
-    with st.expander("📋 Классы заболеваний"):
-        st.write("🔴 Экзема (Eczema)")
-        st.write("🟠 Атопический дерматит (Atopic Dermatitis)")
-        st.write("🟡 Контактный дерматит (Poison Ivy)")
-        st.write("🟢 Лекарственная сыпь (Exanthems)")
-        st.write("🔵 Крапивница (Urticaria Hives)")
-        st.write("🟣 Лишай (Lichen)")
-        st.write("🟤 Псориаз (Psoriasis)")
-        st.write("⚪ Волчанка (Lupus)")
-        st.write("🔘 Васкулит (Vasculitis)")
-    st.warning("⚠️ Модель не заменяет врача.")
+    with st.expander("Klassy zabolevaniy"):
+        st.write("Eczema")
+        st.write("Atopic Dermatitis")
+        st.write("Poison Ivy")
+        st.write("Exanthems")
+        st.write("Urticaria Hives")
+        st.write("Lichen")
+        st.write("Psoriasis")
+        st.write("Lupus")
+        st.write("Vasculitis")
+    st.warning("Model ne zamenyaet vracha.")
 
-class_names = ['Eczema', 'Atopic Dermatitis', 'Poison Ivy', 'Exanthems',
-               'Urticaria Hives', 'Lichen', 'Psoriasis', 'Lupus', 'Vasculitis']
+class_names = ["Eczema", "Atopic Dermatitis", "Poison Ivy", "Exanthems",
+               "Urticaria Hives", "Lichen", "Psoriasis", "Lupus", "Vasculitis"]
 
 @st.cache_resource
 def load_model():
@@ -62,31 +54,65 @@ transform = transforms.Compose([
 col1, col2 = st.columns(2)
 
 with col1:
-    st.subheader("📤 Загрузите фото")
-    uploaded_file = st.file_uploader("Выберите файл", type=['jpg', 'jpeg', 'png'])
+    st.subheader("Zagruzite foto")
+    uploaded_file = st.file_uploader("Vyberite fayl", type=["jpg", "jpeg", "png"])
     if uploaded_file is not None:
-        image = Image.open(uploaded_file).convert('RGB')
-        st.image(image, caption="Загруженное фото", use_container_width=True)
+        image = Image.open(uploaded_file).convert("RGB")
+        st.image(image, caption="Zagruzhennoe foto", use_container_width=True)
 
 with col2:
-    st.subheader("🔍 Результат")
+    st.subheader("Rezultat diagnostiki")
     if uploaded_file is not None:
-        if st.button("🔬 Диагностировать"):
-            with st.spinner("Анализируем..."):
+        if st.button("Diagnostirovat"):
+            with st.spinner("Analiziruem..."):
                 model, device = load_model()
                 img_tensor = transform(image).unsqueeze(0).to(device)
                 with torch.no_grad():
                     outputs = model(img_tensor)
                     probs = torch.softmax(outputs, dim=1)[0].cpu().numpy()
                 pred_idx = np.argmax(probs)
-                st.success(f"**Диагноз:** {class_names[pred_idx]}")
-                st.metric("Уверенность", f"{probs[pred_idx]:.1%}")
+                confidence = probs[pred_idx]
+                st.success("Diagnoz: " + class_names[pred_idx])
+                st.metric("Uverennost", f"{confidence:.1%}")
                 
-                df = pd.DataFrame({'Класс': class_names, 'Вероятность': probs}).sort_values('Вероятность', ascending=True)
-                fig = px.bar(df, x='Вероятность', y='Класс', orientation='h', color='Вероятность', color_continuous_scale='RdYlGn')
+                df_probs = pd.DataFrame({"Klass": class_names, "Veroyatnost": probs})
+                df_probs = df_probs.sort_values("Veroyatnost", ascending=True)
+                fig = px.bar(df_probs, x="Veroyatnost", y="Klass", orientation="h", color="Veroyatnost", color_continuous_scale="RdYlGn")
                 fig.update_layout(height=400)
                 st.plotly_chart(fig, use_container_width=True)
+                
+                st.divider()
+                st.subheader("Eksport rezultata")
+                
+                lines = []
+                lines.append("=" * 60)
+                lines.append("DIAGNOSTIKA KOZHNYKH ALLERGIY")
+                lines.append("=" * 60)
+                lines.append("")
+                lines.append("Data: " + datetime.now().strftime("%d.%m.%Y %H:%M:%S"))
+                lines.append("")
+                lines.append("REZULTAT:")
+                lines.append("  Diagnoz: " + class_names[pred_idx])
+                lines.append("  Uverennost: " + f"{confidence:.1%}")
+                lines.append("")
+                lines.append("VEROYATNOSTI PO KLASSAM:")
+                for name, prob in zip(class_names, probs):
+                    lines.append("  " + name + ": " + f"{prob:.1%}")
+                lines.append("")
+                lines.append("=" * 60)
+                lines.append("VAZHNO: Rezultat nosit informatsionnyy kharakter.")
+                lines.append("Obratites k vrachu-dermatologu.")
+                lines.append("=" * 60)
+                report_text = "\n".join(lines)
+                
+                st.download_button(
+                    label="Skachat otchet",
+                    data=report_text,
+                    file_name="diagnosis_" + datetime.now().strftime("%Y%m%d_%H%M%S") + ".txt",
+                    mime="text/plain",
+                    use_container_width=True
+                )
     else:
-        st.info("📤 Загрузите фото")
+        st.info("Zagruzite foto")
 
-st.caption("🩺 Инструмент для образовательных целей. Не заменяет врача.")
+st.caption("Instrument dlya obrazovatelnykh tseley. Ne zamenyaet vracha.")
