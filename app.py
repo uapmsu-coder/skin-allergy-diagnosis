@@ -7,6 +7,7 @@ import pandas as pd
 import plotly.express as px
 from datetime import datetime
 import onnxruntime as ort
+import os
 
 st.set_page_config(page_title="Skin Allergy Diagnosis", page_icon="🩺", layout="wide")
 
@@ -45,7 +46,12 @@ class_names = ['Eczema', 'Atopic Dermatitis', 'Poison Ivy', 'Exanthems',
 
 @st.cache_resource
 def load_model():
-    model = ort.InferenceSession("efficientnet_b3.onnx", providers=["CPUExecutionProvider"])
+    # Проверяем наличие файла модели
+    model_path = "efficientnet_b3.onnx"
+    if not os.path.exists(model_path):
+        st.error(f"❌ Файл модели {model_path} не найден в текущей директории!")
+        return None
+    model = ort.InferenceSession(model_path, providers=["CPUExecutionProvider"])
     return model
 
 transform = transforms.Compose([
@@ -67,6 +73,10 @@ with col2:
         if st.button("Диагностировать"):
             with st.spinner("Анализируем..."):
                 model = load_model()
+                if model is None:
+                    st.error("Модель не загружена. Проверьте наличие файла efficientnet_b3.onnx.")
+                    st.stop()
+                
                 img_tensor = transform(image).unsqueeze(0).numpy()
                 inputs = {model.get_inputs()[0].name: img_tensor}
                 outputs = model.run(None, inputs)[0]
