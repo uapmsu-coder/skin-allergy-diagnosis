@@ -45,7 +45,7 @@ class_names = ['Eczema', 'Atopic Dermatitis', 'Poison Ivy', 'Exanthems',
 
 @st.cache_resource
 def load_model():
-    model = ort.InferenceSession("/content/efficientnet_b3.onnx", providers=["CPUExecutionProvider"])
+    model = ort.InferenceSession("efficientnet_b3.onnx", providers=["CPUExecutionProvider"])
     return model
 
 transform = transforms.Compose([
