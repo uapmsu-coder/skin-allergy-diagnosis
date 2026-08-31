@@ -48,7 +48,14 @@ def load_model():
     model_path = "efficientnet_b3_allergy.pth"
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     
-    # Если модели нет — скачиваем с Google Drive через gdown
+    # Проверяем, есть ли файл и не поврежден ли он
+    if os.path.exists(model_path):
+        size_mb = os.path.getsize(model_path) / (1024 * 1024)
+        if size_mb < 30:  # Модель должна быть ~41 МБ
+            st.warning(f"⚠️ Файл модели поврежден ({size_mb:.1f} МБ). Удаляем и скачиваем заново...")
+            os.remove(model_path)
+    
+    # Если модели нет — скачиваем
     if not os.path.exists(model_path):
         with st.spinner("🔄 Скачиваем модель с Google Drive (41 МБ)... Это может занять 1-2 минуты."):
             url = "https://drive.google.com/uc?id=1Vy-TFF5QsPybSLcQ6HFQq2TCprh8xcl2"
@@ -82,18 +89,21 @@ with col2:
         if st.button("Диагностировать"):
             with st.spinner("🧠 Анализируем изображение..."):
                 model, device = load_model()
-                img_tensor = transform(image).unsqueeze(0).to(device)
-                with torch.no_grad():
-                    outputs = model(img_tensor)
-                    probs = torch.softmax(outputs, dim=1)[0].cpu().numpy()
-                pred_idx = np.argmax(probs)
-                st.success(f"**Диагноз:** {class_names[pred_idx]}")
-                st.metric("Уверенность", f"{probs[pred_idx]:.1%}")
+                if model is None:
+                    st.error("❌ Модель не загружена. Попробуйте перезапустить приложение.")
+                else:
+                    img_tensor = transform(image).unsqueeze(0).to(device)
+                    with torch.no_grad():
+                        outputs = model(img_tensor)
+                        probs = torch.softmax(outputs, dim=1)[0].cpu().numpy()
+                    pred_idx = np.argmax(probs)
+                    st.success(f"**Диагноз:** {class_names[pred_idx]}")
+                    st.metric("Уверенность", f"{probs[pred_idx]:.1%}")
 
-                df = pd.DataFrame({'Класс': class_names, 'Вероятность': probs}).sort_values('Вероятность', ascending=True)
-                fig = px.bar(df, x='Вероятность', y='Класс', orientation='h')
-                fig.update_layout(height=400)
-                st.plotly_chart(fig, use_container_width=True)
+                    df = pd.DataFrame({'Класс': class_names, 'Вероятность': probs}).sort_values('Вероятность', ascending=True)
+                    fig = px.bar(df, x='Вероятность', y='Класс', orientation='h')
+                    fig.update_layout(height=400)
+                    st.plotly_chart(fig, use_container_width=True)
     else:
         st.info("📤 Загрузите фото")
 
