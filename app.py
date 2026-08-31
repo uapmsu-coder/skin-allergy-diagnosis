@@ -1,11 +1,12 @@
 import streamlit as st
+import torch
+from torchvision import transforms, models
+from PIL import Image
 import numpy as np
 import pandas as pd
 import plotly.express as px
-from PIL import Image
-from torchvision import transforms
-import onnxruntime as ort
 import os
+import gdown
 
 st.set_page_config(page_title="Skin Allergy Diagnosis", page_icon="🩺", layout="wide")
 
@@ -22,7 +23,7 @@ with st.sidebar:
     st.header("📊 О проекте")
     st.markdown("""
     **🎯 Задача:** Классификация 9 типов кожных аллергий
-    **🧠 Модель:** EfficientNet-B3 (ONNX, 0.9 МБ)
+    **🧠 Модель:** EfficientNet-B3 (Transfer Learning)
     **📈 Точность:** 79.6%
     **📁 Датасет:** 10,084 изображений
     """)
@@ -44,11 +45,23 @@ class_names = ['Eczema', 'Atopic Dermatitis', 'Poison Ivy', 'Exanthems',
 
 @st.cache_resource
 def load_model():
-    model_path = "efficientnet_b3.onnx"
+    model_path = "efficientnet_b3_allergy.pth"
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    
+    # Если модели нет — скачиваем с Google Drive через gdown
     if not os.path.exists(model_path):
-        st.error(f"❌ Файл модели {model_path} не найден!")
-        return None
-    return ort.InferenceSession(model_path, providers=["CPUExecutionProvider"])
+        with st.spinner("🔄 Скачиваем модель с Google Drive (41 МБ)... Это может занять 1-2 минуты."):
+            url = "https://drive.google.com/uc?id=1Vy-TFF5QsPybSLcQ6HFQq2TCprh8xcl2"
+            gdown.download(url, model_path, quiet=False)
+        st.success("✅ Модель загружена!")
+    
+    # Загружаем модель
+    model = models.efficientnet_b3(weights=None)
+    model.classifier[1] = torch.nn.Linear(model.classifier[1].in_features, 9)
+    model.load_state_dict(torch.load(model_path, map_location=device))
+    model.to(device)
+    model.eval()
+    return model, device
 
 transform = transforms.Compose([
     transforms.Resize((224, 224)),
@@ -68,23 +81,19 @@ with col2:
     if uploaded_file is not None:
         if st.button("Диагностировать"):
             with st.spinner("🧠 Анализируем изображение..."):
-                model = load_model()
-                if model is None:
-                    st.error("❌ Модель не загружена")
-                else:
-                    img_tensor = transform(image).unsqueeze(0).numpy()
-                    inputs = {model.get_inputs()[0].name: img_tensor}
-                    outputs = model.run(None, inputs)[0]
-                    probs = np.exp(outputs) / np.sum(np.exp(outputs), axis=1)
-                    probs = probs[0]
-                    pred_idx = np.argmax(probs)
-                    st.success(f"**Диагноз:** {class_names[pred_idx]}")
-                    st.metric("Уверенность", f"{probs[pred_idx]:.1%}")
+                model, device = load_model()
+                img_tensor = transform(image).unsqueeze(0).to(device)
+                with torch.no_grad():
+                    outputs = model(img_tensor)
+                    probs = torch.softmax(outputs, dim=1)[0].cpu().numpy()
+                pred_idx = np.argmax(probs)
+                st.success(f"**Диагноз:** {class_names[pred_idx]}")
+                st.metric("Уверенность", f"{probs[pred_idx]:.1%}")
 
-                    df = pd.DataFrame({'Класс': class_names, 'Вероятность': probs}).sort_values('Вероятность', ascending=True)
-                    fig = px.bar(df, x='Вероятность', y='Класс', orientation='h')
-                    fig.update_layout(height=400)
-                    st.plotly_chart(fig, use_container_width=True)
+                df = pd.DataFrame({'Класс': class_names, 'Вероятность': probs}).sort_values('Вероятность', ascending=True)
+                fig = px.bar(df, x='Вероятность', y='Класс', orientation='h')
+                fig.update_layout(height=400)
+                st.plotly_chart(fig, use_container_width=True)
     else:
         st.info("📤 Загрузите фото")
 
